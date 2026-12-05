@@ -1,33 +1,23 @@
-# CloudOptima
-Cloud resource right-sizing and ML forecasting prototype | Python · Streamlit · Scikit-learn
+# CloudOptima v2.0 — AWS EC2 FinOps Simulator
+
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://cloudoptima-xhw2t7myet7wjvxyc873he.streamlit.app/)
+
+A Python/Streamlit educational simulator for EC2 capacity planning, cost analysis and ML. No AWS account, credentials, API calls or provisioned resources.
 
 ## Features
-- Interactive CPU history and CPU/RAM p95 dashboard
-- Capacity recommendations and compute-only cost estimates
-- Random Forest hourly CPU forecasting with chronological holdout and mean baseline
-- Isolation Forest anomaly exploration
-- CSV upload and report export
+- Eight simulated instances, 336 hourly observations each; CSV upload and export.
+- CPU/RAM p95 right-sizing using vCPU and GiB demand, target utilization and a conservative T3 average CPU baseline check. Cross-family performance is not guaranteed; review before migration.
+- Random Forest CPU forecast using calendar features, chronological 80/20 holdout and mean baseline; refit on full history for future forecast.
+- Isolation Forest flags unusual CPU, memory, disk and network observations; not validated incident detection.
+- EC2 catalogue, instance comparison, regional pricing scenarios, what-if hours and utilization, gross savings and added capacity costs.
+
+## Pricing and data provenance
+T3 reference rates and specifications: [AWS T3](https://aws.amazon.com/ec2/instance-types/t3/), consulted 2026-12-05, Linux/Unix N. Virginia. M5/C5/R5 specifications use standard instance configurations; their rates are illustrative, not independently verified. Mumbai and Ireland multipliers (1.20 and 1.15) are hypothetical, not actual AWS prices. [Regional availability](https://docs.aws.amazon.com/ec2/latest/instancetypes/ec2-instance-regions.html). No live CloudWatch data; all demo metrics are synthetic percentages. Memory would require an agent in actual EC2 monitoring. Estimates exclude credits, storage, transfer, taxes, discounts and migration. Not production sizing advice.
+
+## Run
+`pip install -r requirements.txt` then `streamlit run app.py`. Tests: `python -m pytest -q`.
 
 ## Architecture
-CSV or seeded synthetic workload → validation → sizing / forecasting / anomaly analysis → Streamlit dashboard → CSV report.
+CSV/demo → validation → rule-based optimization / Random Forest / Isolation Forest → Streamlit dashboard and CSV report. `aws_catalog.py` contains static specifications and pricing assumptions.
 
-## Run locally
-Python 3.11 recommended.
-```sh
-pip install -r requirements.txt
-streamlit run app.py
-python -m pytest -q
-```
-## Browser deployment
-Create a public GitHub repository named CloudOptima. Upload the extracted files at repository root (not the ZIP). Include hidden .streamlit and .github folders if possible. At https://share.streamlit.io/ sign in with GitHub, create an app from the repository, select main and app.py, choose Python 3.11 if available, and deploy. No secrets needed. Add your deployed URL to the repository About and README.
-
-## Dataset
-sample.csv contains 2,688 synthetic hourly observations across eight instances. Required columns: timestamp, instance, type, cpu, memory, disk, network. All four metrics are percentages from 0 to 100. One catalog type per instance; unique timestamps per instance. Forecasting needs at least 48 consecutive hourly observations per instance. Types: general.small, general.medium, general.large, general.xlarge. These are fictional reference configurations, not AWS SKUs.
-
-## Methods and measured demo results
-Sizing estimates demand from p95 CPU × current vCPU and p95 memory × current RAM. Choose the cheapest catalog configuration satisfying both demands at the target utilization. If none fits, flag for capacity review. Cost = hourly reference price × monthly hours. Negative savings mean additional capacity cost. Default demo current cost $438.00, projected $474.50 (upsizing costs exceed downsizing savings by $36.50). No guaranteed savings.
-
-Random Forest uses sine/cosine hour and weekday features, chronological 80/20 split, then refits on full history. For vm-01, measured demo holdout MAE 4.352 percentage points, RMSE 6.388, R² 0.436, mean baseline MAE 6.801. These are synthetic-data results only. Isolation Forest fits the selected instance's history and flags the configured fraction approximately; no labelled anomaly accuracy is claimed.
-
-## Limitations
-No AWS account, live telemetry, live pricing, automatic scaling or actual billing integration. Forecasts are calendar-pattern estimates, not workload guarantees. Sizing ignores disk/network constraints, burst credits, migration, taxes and discounts; validate recommendations before acting. Anomaly flags are not confirmed incidents. No separate backend.
+CSV columns: timestamp, instance, type, cpu, memory, disk, network. Use supported EC2 types and percentages 0–100. Forecast requires consecutive hourly observations. Old generic instance names are no longer supported; download the new sample.

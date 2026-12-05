@@ -3,8 +3,7 @@ import pandas as pd
 from sklearn.ensemble import RandomForestRegressor, IsolationForest
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
-# Illustrative hourly USD rates, not live AWS quotes.
-CATALOG = {'general.small':(2,4,.025),'general.medium':(4,8,.05),'general.large':(8,16,.10),'general.xlarge':(16,32,.20)}
+from aws_catalog import CATALOG, BASELINE
 METRICS=['cpu','memory','disk','network']
 
 def demo():
@@ -12,7 +11,7 @@ def demo():
     for i,base in enumerate([12,22,45,65,85,30,15,55]):
         for h,t in enumerate(pd.date_range('2026-10-01',periods=336,freq='h')):
             cpu=np.clip(base+10*np.sin(h*2*np.pi/24)+rng.normal(0,4)+(35 if h==300 else 0),0,100)
-            rows.append([t,f'vm-{i+1:02}',list(CATALOG)[1+i%2],cpu,np.clip(base*.8+rng.normal(0,5),0,100),40+i*4,np.clip(cpu*.6+rng.normal(0,5),0,100)])
+            rows.append([t,f'vm-{i+1:02}',["t3.xlarge","m5.xlarge","m5.large","c5.large","t3.medium","r5.large","t3.large","m5.large"][i],cpu,np.clip(base*.8+rng.normal(0,5),0,100),40+i*4,np.clip(cpu*.6+rng.normal(0,5),0,100)])
     return pd.DataFrame(rows,columns=['timestamp','instance','type',*METRICS])
 
 def validate(df):
@@ -26,14 +25,14 @@ def validate(df):
     if not d.type.isin(CATALOG).all() or (d.groupby('instance').type.nunique()>1).any(): raise ValueError('Use one supported instance type per instance')
     return d.sort_values('timestamp')
 
-def optimize(d,hours=730,headroom=.75):
+def optimize(d,hours=730,headroom=.75,multiplier=1.0):
     rows=[]
     for name,g in d.groupby('instance'):
         old=g.type.iloc[0]; cores,ram,rate=CATALOG[old]; cpu,mem=g[['cpu','memory']].quantile(.95)/100
-        candidates=[(k,v) for k,v in CATALOG.items() if v[0]*headroom>=cores*cpu and v[1]*headroom>=ram*mem]
+        candidates=[(k,v) for k,v in CATALOG.items() if v[0]*headroom>=cores*cpu and v[1]*headroom>=ram*mem and (k not in BASELINE or v[0]*BASELINE[k]>=cores*g.cpu.mean()/100)]
         new=min(candidates,key=lambda x:x[1][2])[0] if candidates else old
         action='Review capacity' if not candidates else ('Downsize' if CATALOG[new][2]<rate else 'Upsize' if CATALOG[new][2]>rate else 'Keep')
-        rows.append([name,old,new,round(cpu*100,1),round(mem*100,1),action,rate*hours,CATALOG[new][2]*hours,(rate-CATALOG[new][2])*hours])
+        rows.append([name,old,new,round(cpu*100,1),round(mem*100,1),action,rate*hours*multiplier,CATALOG[new][2]*hours*multiplier,(rate-CATALOG[new][2])*hours*multiplier])
     return pd.DataFrame(rows,columns=['Instance','Current','Recommended','CPU p95','RAM p95','Action','Current USD','Projected USD','Net savings USD'])
 
 def features(times):
